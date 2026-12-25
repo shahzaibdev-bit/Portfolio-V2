@@ -18,6 +18,6 @@
 - **Interface sounds and music:** `lib/sound.ts`
 - **Colours and type:** top of `app/globals.css`
 - **Fingerprint wall:** the page is `components/wall`, the landscape shape is `lib/terrain.ts`. Your own print is `owner` in `components/wall/WallPage.tsx`.
-- **Wall entries:** saved in `data/wall.json` on this computer, which git ignores. Emails and LinkedIn links are shown to anyone who opens a print. To remove a print, delete its entry. Online hosts such as Vercel don't keep files, so `lib/wall.ts` needs a database before launch.
+- **Wall entries:** saved in Supabase through `lib/wall.ts`. To set it up, run `supabase/wall.sql` once in your project's SQL editor, then put `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local` and in your host's environment settings. Emails and LinkedIn links are shown to anyone who opens a print. To remove a print, delete its row in the `wall_prints` table.
 - **3D models:** `blender/keyboard.py` rebuilds the keyboard, `blender/cursors.py` renders the pointers.
 - **Name in the footer:** `public/img/name-serif-dark.webp` and `name-serif-light.webp` are pictures, so changing the name means making new ones.

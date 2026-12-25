@@ -1,25 +1,18 @@
 import "server-only";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
 
-/** Saved on this computer in data/wall.json. Swap load/save for a database before putting the site online. */
-type Row = { id: string; name: string; seed: number; wpm: number | null; linkedin: string | null; email: string | null; at: string };
+/** Saved in Supabase. The table and its three functions are in supabase/wall.sql. */
 export type PublicPrint = { id: string; name: string; seed: number; wpm: number | null; via: "linkedin" | "email"; at: string };
-const file = path.join(process.cwd(), "data", "wall.json");
-async function load(): Promise<Row[]> { try { return JSON.parse(await fs.readFile(file, "utf8")); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return []; throw e; } }
-let queue: Promise<unknown> = Promise.resolve();
+type NewPrint = { name: string; seed: number; wpm: number | null; linkedin: string | null; email: string | null };
+
+const db = () => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error("Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to .env.local. See the README.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+};
+async function call<T>(name: string, args?: Record<string, unknown>) { const { data, error } = await db().rpc(name, args); if (error) throw new Error(`${name}: ${error.message}`); return data as T; }
 
 /** The list says how to reach someone but not the address, so the whole wall's emails can't be copied in one request. */
-const pub = (r: Row): PublicPrint => ({ id: r.id, name: r.name, seed: r.seed, wpm: r.wpm, via: r.linkedin ? "linkedin" : "email", at: r.at });
-export const list = async () => (await load()).map(pub);
-export async function contact(id: string) { const r = (await load()).find((x) => x.id === id); return r ? r.linkedin ?? r.email : null; }
-export function add(r: Omit<Row, "id" | "at">): Promise<{ print: PublicPrint; repeat: boolean }> {
-  const job = queue.then(async () => {
-    const rows = await load(), old = rows.find((x) => (r.email && x.email === r.email) || (r.linkedin && x.linkedin === r.linkedin));
-    if (old) return { print: pub(old), repeat: true };
-    const row: Row = { ...r, id: crypto.randomUUID(), at: new Date().toISOString() }; rows.push(row);
-    await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file + ".tmp", JSON.stringify(rows, null, 2)); await fs.rename(file + ".tmp", file);
-    return { print: pub(row), repeat: false };
-  });
-  queue = job.catch(() => {}); return job;
-}
+export const list = () => call<PublicPrint[]>("wall_list");
+export const contact = async (id: string) => (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? call<string | null>("wall_contact", { p_id: id }) : null);
+export const add = (r: NewPrint) => call<{ print: PublicPrint; repeat: boolean }>("wall_sign", { p_name: r.name, p_seed: r.seed, p_wpm: r.wpm, p_linkedin: r.linkedin, p_email: r.email });
